@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Crypto Ticker</title>
+    <style>
+        /* Global Resets & Font 
+           Using system fonts for fastest load time
+        */
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: transparent; /* Transparent so it blends with Gamma background */
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden; /* Hide scrollbars */
+        }
+
+        /* Ticker Container */
+        .ticker-container {
+            width: 100%;
+            height: 60px; /* Fixed height for the widget */
+            background-color: #0f172a; /* Dark background (Slate-900) */
+            color: #ffffff;
+            overflow: hidden;
+            white-space: nowrap;
+            position: relative;
+            display: flex;
+            align-items: center;
+            border-radius: 8px; /* Slight rounding for modern look */
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        /* The Track 
+           We use a very wide container that moves left
+        */
+        .ticker-track {
+            display: flex;
+            gap: 2rem;
+            animation: scroll 80s linear infinite; /* Increased from 40s to 80s to slow down */
+            padding-left: 100%; /* Start off-screen */
+        }
+
+        /* Hover pauses the ticker so users can read */
+        .ticker-container:hover .ticker-track {
+            animation-play-state: paused;
+        }
+
+        /* Individual Coin Item */
+        .ticker-item {
+            display: flex;
+            align-items: center;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .coin-name {
+            color: #94a3b8; /* Slate-400 */
+            margin-right: 8px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .coin-price {
+            color: #f8fafc; /* Slate-50 */
+            margin-right: 8px;
+        }
+
+        .coin-change {
+            display: flex;
+            align-items: center;
+            font-size: 13px;
+        }
+
+        /* Up/Down Colors */
+        .positive {
+            color: #4ade80; /* Green-400 */
+        }
+        
+        .negative {
+            color: #f87171; /* Red-400 */
+        }
+
+        /* Animation Keyframes */
+        @keyframes scroll {
+            0% {
+                transform: translateX(0);
+            }
+            100% {
+                transform: translateX(-100%);
+            }
+        }
+
+        /* Loading State */
+        .loading {
+            position: absolute;
+            left: 20px;
+            color: #64748b;
+            font-style: italic;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="ticker-container">
+        <div id="loading-msg" class="loading">Loading market data...</div>
+        <div class="ticker-track" id="track">
+            <!-- Ticker items will be injected here by JavaScript -->
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const API_URL = 'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=15&page=1&sparkline=false&price_change_percentage=24h';
+        
+        // Fallback data in case API fails (Rate limits, etc.)
+        const FALLBACK_DATA = [
+            { symbol: 'btc', current_price: 64230.50, price_change_percentage_24h: 2.45 },
+            { symbol: 'eth', current_price: 3450.12, price_change_percentage_24h: -1.20 },
+            { symbol: 'sol', current_price: 145.60, price_change_percentage_24h: 5.67 },
+            { symbol: 'bnb', current_price: 590.22, price_change_percentage_24h: 0.89 },
+            { symbol: 'xrp', current_price: 0.62, price_change_percentage_24h: -0.45 },
+            { symbol: 'ada', current_price: 0.45, price_change_percentage_24h: 1.12 },
+            { symbol: 'doge', current_price: 0.16, price_change_percentage_24h: 8.43 },
+            { symbol: 'dot', current_price: 7.20, price_change_percentage_24h: -2.34 },
+            { symbol: 'avax', current_price: 35.80, price_change_percentage_24h: 3.21 },
+            { symbol: 'link', current_price: 18.90, price_change_percentage_24h: -0.50 }
+        ];
+
+        async function initTicker() {
+            const track = document.getElementById('track');
+            const loadingMsg = document.getElementById('loading-msg');
+            
+            let data = [];
+
+            try {
+                const response = await fetch(API_URL);
+                if (!response.ok) throw new Error("API Limit or Error");
+                data = await response.json();
+                console.log("Loaded live data");
+            } catch (error) {
+                console.warn("Using fallback data due to:", error);
+                data = FALLBACK_DATA;
+            }
+
+            // Remove loading message
+            loadingMsg.style.display = 'none';
+
+            // Function to create HTML for a single item
+            const createItem = (coin) => {
+                const isPositive = coin.price_change_percentage_24h >= 0;
+                const colorClass = isPositive ? 'positive' : 'negative';
+                const arrow = isPositive ? '▲' : '▼';
+                const price = coin.current_price.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+                const change = coin.price_change_percentage_24h.toFixed(2) + '%';
+
+                return `
+                    <div class="ticker-item">
+                        <span class="coin-name">${coin.symbol}</span>
+                        <span class="coin-price">${price}</span>
+                        <span class="coin-change ${colorClass}">
+                            ${arrow} ${change}
+                        </span>
+                    </div>
+                `;
+            };
+
+            // Build the string of items
+            let itemsHtml = data.map(coin => createItem(coin)).join('');
+
+            // We duplicate the content to ensure the loop looks seamless
+            // Repeat the list enough times to fill a wide screen if the list is short
+            const fullContent = itemsHtml + itemsHtml + itemsHtml; 
+
+            track.innerHTML = fullContent;
+        }
+
+        // Start the ticker
+        initTicker();
+
+    </script>
+</body>
+</html>
